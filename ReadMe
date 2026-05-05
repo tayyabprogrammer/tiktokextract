@@ -1,0 +1,109 @@
+# TikTok Scraper — FYP Sentiment Data Collector
+
+## Setup
+
+```bash
+npm install
+```
+
+`.env` configure karo:
+```
+MONGODB_URI=mongodb://localhost:27017/tiktok_sentiment
+TIKTOK_PROFILE=ayesha_05123
+SCRAPE_INTERVAL_MINUTES=15
+VIDEOS_PER_RUN=20
+```
+
+```bash
+npm run dev
+```
+
+---
+
+## API Endpoints
+
+### Manual Scrape
+```
+POST /api/scrape
+Body: { "profile": "username" }   ← optional, .env wala use hoga by default
+```
+
+### All Videos
+```
+GET /api/videos?profile=ayesha_05123&page=1&limit=20&sentimentProcessed=false
+```
+
+### Unprocessed Videos (Python ke liye)
+```
+GET /api/videos/unprocessed?limit=50&profile=ayesha_05123
+```
+Returns: description, hashtags, likes, comments, shares — sab kuch jo RoBERTa ko chahiye
+
+### Update Sentiment (Python se call karo)
+```
+PATCH /api/videos/sentiment
+Body: {
+  "videoId": "7380123456789",
+  "sentimentScore": 0.87,
+  "sentimentLabel": "positive"
+}
+```
+
+### Stats
+```
+GET /api/stats
+```
+
+---
+
+## Scheduler Logic
+
+- Server start hote hi **pehli run turant** hoti hai
+- Phir **har 15 min** (configurable) pe automatically chalta hai
+- **Smart checkpoint:** Pehli run ke baad latest URL save hota hai
+- Agle runs mein sirf **nayi videos** scrape hoti hain (purani URL tak scroll karta hai)
+- Agar **koi nayi video nahi** to `{ newVideos: 0 }` return karta hai
+
+---
+
+## Data Schema (MongoDB)
+
+```json
+{
+  "url": "https://tiktok.com/@user/video/123",
+  "videoId": "123456789",
+  "profile": "ayesha_05123",
+  "description": "video caption text #hashtag",
+  "hashtags": ["#hashtag", "#trending"],
+  "likes": "1.2K",
+  "comments": "45",
+  "shares": "12",
+  "author": "username",
+  "sentimentScore": null,
+  "sentimentLabel": null,
+  "sentimentProcessed": false,
+  "scrapedAt": "2024-01-01T00:00:00Z"
+}
+```
+
+## Python Integration (baad mein)
+
+```python
+import requests
+
+# Unprocessed videos lo
+res = requests.get("http://localhost:5000/api/videos/unprocessed?limit=50")
+videos = res.json()["videos"]
+
+for video in videos:
+    text = video["description"]
+    # RoBERTa se sentiment nikalo
+    score, label = your_model.predict(text)
+    
+    # Result bhejo wapas
+    requests.patch("http://localhost:5000/api/videos/sentiment", json={
+        "videoId": video["videoId"],
+        "sentimentScore": score,
+        "sentimentLabel": label
+    })
+```
